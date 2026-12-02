@@ -5,76 +5,71 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>総合サーバー時計</title>
   <style>
-    body { background: #fff; color: #111; font-family: sans-serif; padding: 16px; }
-    h1 { font-size: 1.2rem; border-bottom: 2px solid #111; padding-bottom: 8px; }
-    .tabs { margin-bottom: 12px; }
-    .tabs button { padding: 6px 12px; border: 1px solid #ccc; background: #f5f5f5; }
+    body { background: #fff; color: #111; font-family: sans-serif; padding: 16px; max-width: 800px; margin: 0 auto; }
+    h1 { font-size: 1.3rem; border-bottom: 2px solid #111; padding-bottom: 8px; }
+    .tabs { margin-bottom: 14px; }
+    .tabs button { padding: 8px 14px; border: 1px solid #ccc; background: #f5f5f5; cursor: pointer; }
     .tabs button.active { background: #fff; font-weight: bold; border-bottom: 2px solid #111; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #ccc; padding: 10px; text-align: left; }
-    th { background: #f0f0f0; }
-    .time { font-family: monospace; font-size: 1.3rem; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #ccc; padding: 12px 10px; text-align: left; }
+    th { background: #f3f4f6; }
+    .time { font-family: monospace; font-size: 1.4rem; font-weight: bold; }
   </style>
 </head>
 <body>
   <h1>総合サーバー時計</h1>
   <div class="tabs">
-    <button class="active" onclick="show('main',this)">時計一覧</button>
-    <button onclick="show('log',this)">更新履歴</button>
+    <button class="active" onclick="tab('m',this)">時計一覧</button>
+    <button onclick="tab('l',this)">更新履歴</button>
   </div>
-  <div id="main">
-    <button onclick="sync()">手動同期</button> <span id="sec">30秒ごとに自動同期</span>
+  <div id="m">
+    <button onclick="sync()">手動同期</button> <small>30秒ごとに自動同期</small>
     <table>
-      <thead><tr><th>企業サーバー</th><th>現在時刻</th><th>誤差</th></tr></thead>
-      <tbody id="list"></tbody>
+      <tr><th>企業サーバー</th><th>現在時刻</th><th>誤差</th></tr>
+      <tr><td>このデバイス</td><td class="time" id="t-me">--:--:--</td><td id="d-me">0.00秒</td></tr>
+      <tr><td>NICT (日本標準時)</td><td class="time" id="t-nict">--:--:--</td><td id="d-nict">計測中...</td></tr>
+      <tr><td>Google</td><td class="time" id="t-gg">--:--:--</td><td id="d-gg">計測中...</td></tr>
+      <tr><td>Amazon</td><td class="time" id="t-amz">--:--:--</td><td id="d-amz">計測中...</td></tr>
+      <tr><td>Microsoft</td><td class="time" id="t-ms">--:--:--</td><td id="d-ms">計測中...</td></tr>
+      <tr><td>Yahoo! JAPAN</td><td class="time" id="t-yh">--:--:--</td><td id="d-yh">計測中...</td></tr>
+      <tr><td>Apple</td><td class="time" id="t-ap">--:--:--</td><td id="d-ap">計測中...</td></tr>
     </table>
   </div>
-  <div id="log" style="display:none; border:1px solid #ccc; padding:12px;">
-    <strong>v1.0.0 (2026/12/02)</strong><p>白紙ベースの総合サーバー時計を公開。</p>
+  <div id="l" style="display:none; border:1px solid #ccc; padding:14px;">
+    <strong>v1.0.0 (2026/12/02)</strong><p>白紙ベースの総合サーバー時計を公開しました。</p>
   </div>
   <script>
-    const sv = [
-      {id:'me', name:'このデバイス', url:null},
-      {id:'nict', name:'NICT (日本標準時)', url:'nict'},
-      {id:'gg', name:'Google', url:'://google.com'},
-      {id:'amz', name:'Amazon', url:'www.amazon.co.jp'},
-      {id:'ms', name:'Microsoft', url:'://microsoft.com'},
-      {id:'yh', name:'Yahoo! JAPAN', url:'www.yahoo.co.jp'},
-      {id:'ap', name:'Apple', url:'://apple.com'}
-    ];
-    const off = {}; sv.forEach(s => off[s.id] = 0);
-    document.getElementById('list').innerHTML = sv.map(s =>
-      `<tr><td>${s.name}</td><td class="time" id="t-${s.id}">--:--:--</td><td id="d-${s.id}">0.00秒</td></tr>`
-    ).join('');
-    function show(id, b) {
-      document.getElementById('main').style.display = id==='main'?'block':'none';
-      document.getElementById('log').style.display = id==='log'?'block':'none';
+    const off = {me:0, nict:0, gg:0, amz:0, ms:0, yh:0, ap:0};
+    const urls = {gg:'://google.com', amz:'www.amazon.co.jp', ms:'://microsoft.com', yh:'www.yahoo.co.jp', ap:'://apple.com'};
+    function tab(id, b) {
+      document.getElementById('m').style.display = id==='m'?'block':'none';
+      document.getElementById('l').style.display = id==='l'?'block':'none';
       document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
       b.classList.add('active');
     }
     async function sync() {
-      for (const s of sv) {
-        if (!s.url) continue;
+      try {
         const t0 = performance.now();
+        const r = await (await fetch('https://nict.go.jp)).json();
+        off.nict = (r.st*1000 + (performance.now()-t0)/2) - Date.now();
+        document.getElementById('d-nict').textContent = (off.nict/1000).toFixed(2)+'秒';
+      } catch(e) { document.getElementById('d-nict').textContent = '再試行待ち'; }
+      for (const k in urls) {
         try {
-          if (s.url === 'nict') {
-            const r = await (await fetch('https://nict.go.jp)).json();
-            off[s.id] = (r.st*1000 + (performance.now()-t0)/2) - Date.now();
-          } else {
-            const r = await (await fetch('https://allorigins.win)).json();
-            const dt = r.status.headers.date || r.status.headers.Date;
-            off[s.id] = (new Date(dt).getTime() + 500 + (performance.now()-t0)/2) - Date.now();
-          }
-          document.getElementById('d-'+s.id).textContent = (off[s.id]/1000).toFixed(2)+'秒';
-        } catch(e) { document.getElementById('d-'+s.id).textContent = '再試行待ち'; }
+          const t0 = performance.now();
+          const r = await (await fetch('https://allorigins.win[k]+'&t='+Date.now())).json();
+          const dt = r.status.headers.date || r.status.headers.Date;
+          off[k] = (new Date(dt).getTime() + 500 + (performance.now()-t0)/2) - Date.now();
+          document.getElementById('d-'+k).textContent = (off[k]/1000).toFixed(2)+'秒';
+        } catch(e) { document.getElementById('d-'+k).textContent = '再試行待ち'; }
       }
     }
     setInterval(sync, 30000); sync();
     setInterval(() => {
-      sv.forEach(s => {
-        const d = new Date(Date.now() + off[s.id]);
-        document.getElementById('t-'+s.id).textContent = d.toTimeString().slice(0,8);
-      });
+      for (const k in off) {
+        const d = new Date(Date.now() + off[k]);
+        document.getElementById('t-'+k).textContent = d.toTimeString().slice(0,8);
+      }
     }, 200);
   </script>
 </body>
