@@ -35,17 +35,21 @@
           <tr><td>Apple</td><td class="time" id="t-ap">--:--:--</td><td id="d-ap">計測中...</td></tr>
           </table>
          </div>
-     <div id="l" style="display:none; border:1px solid #ccc; padding:14px;">
-       <strong>v1.0.0 (2026/12/02)</strong><p>総合サーバー時計を公開しました。</p>
-       </div>
+     <div id="l" style="display:none;">
+       <table>
+       <tr><th>バージョン</th><th>日付</th><th>更新内容</th></tr>
+       <tr><td>v1.0.0</td><td>2026/12/02</td><td>総合サーバー時計を公開しました。</td></tr>
+        <tr><td>v2.0.0</td><td>2026/12/02</td><td>不具合を修正しました。</td></tr>
+       </table>
+      </div>
        <script>
-       const off = {me:0, nict:0, gg:0, amz:0, ms:0, yh:0, ap:0};
+        const off = {me:0, nict:0, gg:0, amz:0, ms:0, yh:0, ap:0};
         const urls = {gg:'https://google.com', amz:'https://amazon.co.jp', ms:'https://microsoft.com', yh:'https://yahoo.co.jp', ap:'https://apple.com'};
-        function tab(id, b) { document.getElementById('m').style.display = id==='m'?'block':'none'; document.getElementById('l').style.display = id==='l'?'block':'none'; document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); }
-         setInterval(function() { const now = Date.now(); for (const k in off) { const d = new Date(now + off[k]); document.getElementById('t-'+k).textContent = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0'); } }, 200);
+         function tab(id, b) { document.getElementById('m').style.display = id==='m'?'block':'none'; document.getElementById('l').style.display = id==='l'?'block':'none'; document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); }
+         setInterval(function() { const now = Date.now(); for (const k in off) { const d = new Date(now + off[k]); document.getElementById('t-'+k).textContent = d.toTimeString().slice(0,8); } }, 200);
          async function sync() { try { const t0 = performance.now(); const r = await (await fetch('https://nict.go.jp)).json(); off.nict = (r.st*1000+(performance.now()-t0)/2)-Date.now(); const diff = (-off.nict/1000).toFixed(2); document.getElementById('d-me').textContent = (diff > 0 ? '+' : '') + diff + '秒 (' + (diff < 0 ? '遅れ' : diff > 0 ? '進み' : '正確') + ')'; } catch(e) { document.getElementById('d-me').textContent = '計測不可'; } for (const k in urls) { try { const t0 = performance.now(); await fetch(urls[k]+'?t='+Date.now(), {mode:'no-cors',cache:'no-store'}); off[k] = off.nict; document.getElementById('d-'+k).textContent = '応答 '+Math.round(performance.now()-t0)+'ms'; } catch(e) { document.getElementById('d-'+k).textContent = '接続不可'; } } }
          setInterval(sync, 30000); sync();
-         </script>
-     </body>
-  </html>
+     </script>
+  </body>
+       </html>
                       
