@@ -48,7 +48,6 @@
   <script>
     const off = { me: 0, nict: 0, gg: 0, amz: 0, ms: 0, yh: 0, ap: 0 };
     const urls = {
-      gg: 'https://www.google.com',
       amz: 'https://www.amazon.co.jp',
       ms: 'https://www.microsoft.com',
       yh: 'https://www.yahoo.co.jp',
@@ -71,7 +70,31 @@
       }
     }, 200);
 
+    async function syncGoogle() {
+      const t0 = performance.now();
+      const res = await fetch('https://www.googleapis.com/discovery/v1/apis?fields=kind&t=' + Date.now(), {
+        mode: 'cors',
+        cache: 'no-store'
+      });
+      const elapsed = Math.round(performance.now() - t0);
+      const dateHeader = res.headers.get('date');
+      const parsedMs = dateHeader ? Date.parse(dateHeader) : NaN;
+
+      if (!Number.isNaN(parsedMs)) {
+        const googleNow = parsedMs + elapsed / 2;
+        off.gg = googleNow - Date.now();
+        const diffFromBase = (googleNow - (Date.now() + off.nict)) / 1000;
+        const sign = diffFromBase >= 0 ? '+' : '';
+        document.getElementById('d-gg').textContent =
+          '基準差 ' + sign + diffFromBase.toFixed(2) + '秒 (応答 ' + elapsed + 'ms)';
+      } else {
+        off.gg = off.nict;
+        document.getElementById('d-gg').textContent = '応答 ' + elapsed + 'ms (基準同期)';
+      }
+    }
+
     async function sync() {
+      let baseOk = false;
       try {
         const t0 = performance.now();
         const res = await fetch('https://cloudflare.com/cdn-cgi/trace', { cache: 'no-store' });
@@ -81,10 +104,10 @@
         const ts = match ? parseFloat(match[1]) * 1000 : NaN;
 
         if (!Number.isNaN(ts) && ts > 0) {
+          baseOk = true;
           const trueNow = ts + rtt / 2;
           off.nict = trueNow - Date.now();
 
-          // デバイス時計が基準よりどれくらいズレているか（秒）
           const diffSec = (Date.now() - trueNow) / 1000;
           const label = Math.abs(diffSec) < 0.05 ? '正確' : (diffSec < 0 ? '遅れ' : '進み');
           document.getElementById('d-me').textContent =
@@ -94,6 +117,13 @@
         }
       } catch (e) {
         document.getElementById('d-me').textContent = '計測不可';
+      }
+
+      try {
+        await syncGoogle();
+      } catch (e) {
+        off.gg = baseOk ? off.nict : 0;
+        document.getElementById('d-gg').textContent = '接続不可';
       }
 
       for (const k in urls) {
