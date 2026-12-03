@@ -8,7 +8,7 @@
   <style>
     body { background: #fff; color: #111; font-family: sans-serif; padding: 16px; max-width: 800px; margin: 0 auto; }
     h1 { font-size: 1.3rem; border-bottom: 2px solid #111; padding-bottom: 8px; }
-    .tabs { margin-bottom: 14px; }
+    .tabs { margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
     .tabs button { padding: 8px 14px; border: 1px solid #ccc; background: #f5f5f5; cursor: pointer; }
     .tabs button.active { background: #fff; font-weight: bold; border-bottom: 2px solid #111; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; }
@@ -17,13 +17,20 @@
     .time { font-family: monospace; font-size: 1.4rem; font-weight: bold; }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
     .sync-status { margin-left: 8px; font-size: 0.85rem; color: #444; }
+    .panel-box { border: 1px solid #ccc; padding: 14px; margin-top: 12px; background: #fafafa; }
+    .panel-box h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    .panel-box ul { margin: 6px 0 0; padding-left: 20px; }
+    .panel-box li { margin-bottom: 6px; }
+    a { color: #1d4ed8; }
   </style>
 </head>
 <body>
   <h1>総合サーバー時計</h1>
   <div class="tabs">
     <button class="active" onclick="tab('m', this)">時計一覧</button>
+    <button onclick="tab('n', this)">計測メモ・仕様</button>
     <button onclick="tab('l', this)">更新履歴</button>
+    <button onclick="tab('o', this)">他のサイト</button>
   </div>
   <div id="m">
     <button id="sync-btn" onclick="manualSync()">手動同期</button>
@@ -44,23 +51,45 @@
       <tr><td>GitHub</td><td class="time" id="t-gh">--:--:--</td><td id="d-gh">計測中...</td></tr>
     </table>
   </div>
+  <div id="n" style="display:none;">
+    <div class="panel-box">
+      <h2>同期・表示の仕組みメモ</h2>
+      <ul>
+        <li><strong>基準時刻:</strong> Cloudflare の <code>ts</code> と往復時間（RTT）から基準時刻を算出し、端末時刻とのズレを計算しています。</li>
+        <li><strong>Google:</strong> 応答の <code>Date</code> ヘッダーと応答時間から基準との差を表示します。</li>
+        <li><strong>その他サーバー:</strong> <code>no-cors</code> での応答時間（ms）と基準同期を表示します。</li>
+        <li><strong>省エネ・間隔制御:</strong> 64秒ごとの自動同期、非表示タブ時の自動停止、手動同期の10秒クールダウンを設定しています。</li>
+      </ul>
+    </div>
+  </div>
   <div id="l" style="display:none;">
     <table>
       <tr><th>バージョン</th><th>日付</th><th>更新内容</th></tr>
-      <tr><td>v1.0.0</td><td>2026/12/02</td><td>公開しました。</td></tr>
+      <tr><td>v1.0.0</td><td>2026/12/02</td><td>総合サーバー時計を公開しました。</td></tr>
       <tr><td>v2.0.0</td><td>2026/12/02</td><td>不具合を修正しました。</td></tr>
-      <tr><td>v2.0.1</td><td>2026/12/03</td><td>重大な不具合を修正しました。</td></tr>
-      <tr><td>v2.0.2</td><td>2026/12/03</td><td>時計表示と同期処理を改善しました。</td></tr>
-      <tr><td>v3.0.0</td><td>2026/12/03</td><td>基準サーバーの表記を変更しました。</td></tr>
-      <tr><td>v3.0.1</td><td>2026/12/03</td><td>自動同期と手動同期の調整を行いました。</td></tr>
-      <tr><td>v3.1.0</td><td>2026/12/03</td><td>対象サーバーを追加し、基準表記を見直しました。</td></tr>
-      <tr><td>v3.1.1</td><td>2026/12/03</td><td>基準サーバーの表示を更新しました。</td></tr>
-      <tr><td>v3.1.2</td><td>2026/12/03</td><td>NICTを追加しました。</td></tr>
-      <tr><td>v3.2.0</td><td>2026/12/03</td><td>軽量版に調整しました。</td></tr>
-      <tr><td>v3.2.1</td><td>2026/12/03</td><td>表示と同期を調整しました。</td></tr>
-      <tr><td>v3.2.2</td><td>2026/12/03</td><td>同期待ち時間を短縮しました。</td></tr>
-      <tr><td>v3.2.3</td><td>2026/12/03</td><td>全サーバーの同期更新に対応しました。</td></tr>
-      <tr><td>v3.2.4</td><td>2026/12/03</td><td>更新履歴の表記を簡略化しました。</td></tr>
+      <tr><td>v2.0.1</td><td>2026/12/03</td><td>致命的な不具合を修正</td></tr>
+      <tr><td>v2.0.2</td><td>2026/12/03</td><td>時計の描画およびサーバー同期処理を修正しました。</td></tr>
+      <tr><td>v3.0.0</td><td>2026/12/03</td><td>基準サーバーの名称を情報通信研究機構 (NICT) に変更しました。</td></tr>
+      <tr><td>v3.0.1</td><td>2026/12/03</td><td>Googleのサーバー時刻取得、64秒間隔の自動同期（非表示中は停止）、手動同期の10秒クールダウン、「更新中...」表示、検索エンジン除けを追加しました。</td></tr>
+      <tr><td>v3.1.0</td><td>2026/12/03</td><td>基準サーバーの表示名を実態に合わせてCloudflareに変更し、Meta・X (Twitter)・GitHubを追加しました。</td></tr>
+      <tr><td>v3.1.1</td><td>2026/12/03</td><td>時計一覧の基準サーバー（Cloudflare）行の現在時刻と誤差表示を同期処理に連動させました。</td></tr>
+      <tr><td>v3.1.2</td><td>2026/12/03</td><td>情報通信研究機構 (NICT) の行を追加し、応答時間（ms）と基準同期の表示に対応しました。</td></tr>
+      <tr><td>v3.2.0</td><td>2026/12/03</td><td>同期対象をCloudflare・Google・GitHubに絞り、通信量とリクエスト数を抑えた軽量版にしました。</td></tr>
+      <tr><td>v3.2.1</td><td>2026/12/03</td><td>11行の一覧構成を維持しつつ、同期・省エネ設計・検索エンジン除けを反映したコードを再構成しました。</td></tr>
+      <tr><td>v3.2.2</td><td>2026/12/03</td><td>各サーバーへの通信をPromise.allで並列実行し、同期全体の待ち時間を短縮しました。</td></tr>
+      <tr><td>v3.2.3</td><td>2026/12/03</td><td>全対象サーバーへの並列受信処理を確定し、11行すべての同期状態を更新するようにしました。</td></tr>
+      <tr><td>v3.2.4</td><td>2026/12/03</td><td>「計測メモ・仕様」タブを追加し、3タブ切り替えに対応しました。</td></tr>
+      <tr><td>v3.2.5</td><td>2026/12/03</td><td>「他のサイト」タブを追加し、運行情報ポータルへのリンクを掲載しました。</td></tr>
+    </table>
+  </div>
+  <div id="o" style="display:none;">
+    <table>
+      <tr><th>サイト名</th><th>概要</th><th>リンク</th></tr>
+      <tr>
+        <td>運行情報ポータル</td>
+        <td>各社の運行情報・在線位置ページへすぐアクセスできるポータル</td>
+        <td><a href="https://arare02t.github.io/train-info/" target="_blank" rel="noopener noreferrer">開く</a></td>
+      </tr>
     </table>
   </div>
   <script>
@@ -113,8 +142,10 @@
     }
 
     function tab(id, b) {
-      document.getElementById('m').style.display = id === 'm' ? 'block' : 'none';
-      document.getElementById('l').style.display = id === 'l' ? 'block' : 'none';
+      ['m', 'n', 'l', 'o'].forEach(panelId => {
+        const el = document.getElementById(panelId);
+        if (el) el.style.display = panelId === id ? 'block' : 'none';
+      });
       document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
       b.classList.add('active');
     }
