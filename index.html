@@ -47,18 +47,20 @@
   <div id="l" style="display:none;">
     <table>
       <tr><th>バージョン</th><th>日付</th><th>更新内容</th></tr>
-      <tr><td>v1.0.0</td><td>2026/12/02</td><td>総合サーバー時計を公開しました。</td></tr>
+      <tr><td>v1.0.0</td><td>2026/12/02</td><td>公開しました。</td></tr>
       <tr><td>v2.0.0</td><td>2026/12/02</td><td>不具合を修正しました。</td></tr>
-      <tr><td>v2.0.1</td><td>2026/12/03</td><td>致命的な不具合を修正</td></tr>
-      <tr><td>v2.0.2</td><td>2026/12/03</td><td>時計の描画およびサーバー同期処理を修正しました。</td></tr>
-      <tr><td>v3.0.0</td><td>2026/12/03</td><td>基準サーバーの名称を情報通信研究機構 (NICT) に変更しました。</td></tr>
-      <tr><td>v3.0.1</td><td>2026/12/03</td><td>Googleのサーバー時刻取得、64秒間隔の自動同期（非表示中は停止）、手動同期の10秒クールダウン、「更新中...」表示、検索エンジン除けを追加しました。</td></tr>
-      <tr><td>v3.1.0</td><td>2026/12/03</td><td>基準サーバーの表示名を実態に合わせてCloudflareに変更し、Meta・X (Twitter)・GitHubを追加しました。</td></tr>
-      <tr><td>v3.1.1</td><td>2026/12/03</td><td>時計一覧の基準サーバー（Cloudflare）行の現在時刻と誤差表示を同期処理に連動させました。</td></tr>
-      <tr><td>v3.1.2</td><td>2026/12/03</td><td>情報通信研究機構 (NICT) の行を追加し、応答時間（ms）と基準同期の表示に対応しました。</td></tr>
-      <tr><td>v3.2.0</td><td>2026/12/03</td><td>同期対象をCloudflare・Google・GitHubに絞り、通信量とリクエスト数を抑えた軽量版にしました。</td></tr>
-      <tr><td>v3.2.1</td><td>2026/12/03</td><td>11行の一覧構成を維持しつつ、同期・省エネ設計・検索エンジン除けを反映したコードを再構成しました。</td></tr>
-      <tr><td>v3.2.2</td><td>2026/12/03</td><td>各サーバーへの通信をPromise.allで並列実行し、同期全体の待ち時間を短縮しました。</td></tr>
+      <tr><td>v2.0.1</td><td>2026/12/03</td><td>重大な不具合を修正しました。</td></tr>
+      <tr><td>v2.0.2</td><td>2026/12/03</td><td>時計表示と同期処理を改善しました。</td></tr>
+      <tr><td>v3.0.0</td><td>2026/12/03</td><td>基準サーバーの表記を変更しました。</td></tr>
+      <tr><td>v3.0.1</td><td>2026/12/03</td><td>自動同期と手動同期の調整を行いました。</td></tr>
+      <tr><td>v3.1.0</td><td>2026/12/03</td><td>対象サーバーを追加し、基準表記を見直しました。</td></tr>
+      <tr><td>v3.1.1</td><td>2026/12/03</td><td>基準サーバーの表示を更新しました。</td></tr>
+      <tr><td>v3.1.2</td><td>2026/12/03</td><td>NICTを追加しました。</td></tr>
+      <tr><td>v3.2.0</td><td>2026/12/03</td><td>軽量版に調整しました。</td></tr>
+      <tr><td>v3.2.1</td><td>2026/12/03</td><td>表示と同期を調整しました。</td></tr>
+      <tr><td>v3.2.2</td><td>2026/12/03</td><td>同期待ち時間を短縮しました。</td></tr>
+      <tr><td>v3.2.3</td><td>2026/12/03</td><td>全サーバーの同期更新に対応しました。</td></tr>
+      <tr><td>v3.2.4</td><td>2026/12/03</td><td>更新履歴の表記を簡略化しました。</td></tr>
     </table>
   </div>
   <script>
@@ -187,7 +189,8 @@
     async function syncNoCorsTarget(k, url, basePromise) {
       try {
         const t0 = performance.now();
-        await fetch(url + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' });
+        const res = await fetch(url + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' });
+        await res.arrayBuffer().catch(() => null);
         const elapsed = Math.round(performance.now() - t0);
         const baseOk = await basePromise;
         off[k] = baseOk ? off.cf : 0;
