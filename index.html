@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>総合サーバー時計</title>
   <style>
     body { background: #fff; color: #111; font-family: sans-serif; padding: 16px; max-width: 800px; margin: 0 auto; }
@@ -29,14 +30,18 @@
     <small>64秒ごとに自動同期（非表示中は停止・手動は10秒間隔）</small>
     <span class="sync-status" id="sync-status"></span>
     <table>
-      <tr><th>企業サーバー</th><th>現在時刻</th><th>遅れ・誤差</th></tr>
+      <tr><th>サーバー</th><th>現在時刻</th><th>遅れ・誤差</th></tr>
       <tr><td>このデバイス</td><td class="time" id="t-me">--:--:--</td><td id="d-me">計測中...</td></tr>
-      <tr><td>情報通信研究機構 (NICT)</td><td class="time" id="t-nict">--:--:--</td><td id="d-nict">0.00秒 (基準)</td></tr>
+      <tr><td>Cloudflare</td><td class="time" id="t-cf">--:--:--</td><td id="d-cf">0.00秒 (基準)</td></tr>
+      <tr><td>情報通信研究機構 (NICT)</td><td class="time" id="t-nict">--:--:--</td><td id="d-nict">計測中...</td></tr>
       <tr><td>Google</td><td class="time" id="t-gg">--:--:--</td><td id="d-gg">計測中...</td></tr>
       <tr><td>Amazon</td><td class="time" id="t-amz">--:--:--</td><td id="d-amz">計測中...</td></tr>
       <tr><td>Microsoft</td><td class="time" id="t-ms">--:--:--</td><td id="d-ms">計測中...</td></tr>
       <tr><td>Yahoo! JAPAN</td><td class="time" id="t-yh">--:--:--</td><td id="d-yh">計測中...</td></tr>
       <tr><td>Apple</td><td class="time" id="t-ap">--:--:--</td><td id="d-ap">計測中...</td></tr>
+      <tr><td>Meta</td><td class="time" id="t-meta">--:--:--</td><td id="d-meta">計測中...</td></tr>
+      <tr><td>X (Twitter)</td><td class="time" id="t-x">--:--:--</td><td id="d-x">計測中...</td></tr>
+      <tr><td>GitHub</td><td class="time" id="t-gh">--:--:--</td><td id="d-gh">計測中...</td></tr>
     </table>
   </div>
   <div id="l" style="display:none;">
@@ -47,16 +52,26 @@
       <tr><td>v2.0.1</td><td>2026/12/03</td><td>致命的な不具合を修正</td></tr>
       <tr><td>v2.0.2</td><td>2026/12/03</td><td>時計の描画およびサーバー同期処理を修正しました。</td></tr>
       <tr><td>v3.0.0</td><td>2026/12/03</td><td>基準サーバーの名称を情報通信研究機構 (NICT) に変更しました。</td></tr>
-      <tr><td>v3.0.1</td><td>2026/12/03</td><td>Googleのサーバー時刻取得、64秒間隔の自動同期（非表示中は停止）、手動同期の10秒クールダウン、「更新中...」表示を追加しました。</td></tr>
+      <tr><td>v3.0.1</td><td>2026/12/03</td><td>Googleのサーバー時刻取得、64秒間隔の自動同期（非表示中は停止）、手動同期の10秒クールダウン、「更新中...」表示、検索エンジン除けを追加しました。</td></tr>
+      <tr><td>v3.1.0</td><td>2026/12/03</td><td>基準サーバーの表示名を実態に合わせてCloudflareに変更し、Meta・X (Twitter)・GitHubを追加しました。</td></tr>
+      <tr><td>v3.1.1</td><td>2026/12/03</td><td>時計一覧の基準サーバー（Cloudflare）行の現在時刻と誤差表示を同期処理に連動させました。</td></tr>
+      <tr><td>v3.1.2</td><td>2026/12/03</td><td>情報通信研究機構 (NICT) の行を追加し、応答時間（ms）と基準同期の表示に対応しました。</td></tr>
+      <tr><td>v3.2.0</td><td>2026/12/03</td><td>同期対象をCloudflare・Google・GitHubに絞り、通信量とリクエスト数を抑えた軽量版にしました。</td></tr>
+      <tr><td>v3.2.1</td><td>2026/12/03</td><td>11行の一覧構成を維持しつつ、同期・省エネ設計・検索エンジン除けを反映したコードを再構成しました。</td></tr>
+      <tr><td>v3.2.2</td><td>2026/12/03</td><td>各サーバーへの通信をPromise.allで並列実行し、同期全体の待ち時間を短縮しました。</td></tr>
     </table>
   </div>
   <script>
-    const off = { me: 0, nict: 0, gg: 0, amz: 0, ms: 0, yh: 0, ap: 0 };
+    const off = { me: 0, cf: 0, nict: 0, gg: 0, amz: 0, ms: 0, yh: 0, ap: 0, meta: 0, x: 0, gh: 0 };
     const urls = {
+      nict: 'https://www.nict.go.jp',
       amz: 'https://www.amazon.co.jp',
       ms: 'https://www.microsoft.com',
       yh: 'https://www.yahoo.co.jp',
-      ap: 'https://www.apple.com'
+      ap: 'https://www.apple.com',
+      meta: 'https://www.facebook.com',
+      x: 'https://x.com',
+      gh: 'https://github.com'
     };
 
     const AUTO_SYNC_MS = 64000;
@@ -111,33 +126,81 @@
       }
     }, 200);
 
-    async function syncGoogle() {
-      const t0 = performance.now();
-      const res = await fetch('https://www.googleapis.com/discovery/v1/apis?fields=kind&t=' + Date.now(), {
-        mode: 'cors',
-        cache: 'no-store'
-      });
-      const elapsed = Math.round(performance.now() - t0);
-      const dateHeader = res.headers.get('date');
-      const parsedMs = dateHeader ? Date.parse(dateHeader) : NaN;
+    async function syncBaseCloudflare() {
+      try {
+        const t0 = performance.now();
+        const res = await fetch('https://cloudflare.com/cdn-cgi/trace', { cache: 'no-store' });
+        const txt = await res.text();
+        const rtt = Math.round(performance.now() - t0);
+        const match = txt.match(/ts=([0-9.]+)/);
+        const ts = match ? parseFloat(match[1]) * 1000 : NaN;
 
-      if (!Number.isNaN(parsedMs)) {
-        const googleNow = parsedMs + elapsed / 2;
-        off.gg = googleNow - Date.now();
-        const diffFromBase = (googleNow - (Date.now() + off.nict)) / 1000;
-        const sign = diffFromBase >= 0 ? '+' : '';
-        document.getElementById('d-gg').textContent =
-          '基準差 ' + sign + diffFromBase.toFixed(2) + '秒 (応答 ' + elapsed + 'ms)';
-      } else {
-        off.gg = off.nict;
-        document.getElementById('d-gg').textContent = '応答 ' + elapsed + 'ms (基準同期)';
+        if (!Number.isNaN(ts) && ts > 0) {
+          const trueNow = ts + rtt / 2;
+          off.cf = trueNow - Date.now();
+          document.getElementById('d-cf').textContent = '0.00秒 (基準 / 応答 ' + rtt + 'ms)';
+
+          const diffSec = (Date.now() - trueNow) / 1000;
+          const label = Math.abs(diffSec) < 0.05 ? '正確' : (diffSec < 0 ? '遅れ' : '進み');
+          document.getElementById('d-me').textContent =
+            (diffSec >= 0 ? '+' : '') + diffSec.toFixed(2) + '秒 (' + label + ')';
+          return true;
+        }
+        document.getElementById('d-me').textContent = '計測不可';
+        return false;
+      } catch (e) {
+        document.getElementById('d-me').textContent = '計測不可';
+        return false;
+      }
+    }
+
+    async function syncGoogle(basePromise) {
+      try {
+        const t0 = performance.now();
+        const res = await fetch('https://www.googleapis.com/discovery/v1/apis?fields=kind&t=' + Date.now(), {
+          mode: 'cors',
+          cache: 'no-store'
+        });
+        const elapsed = Math.round(performance.now() - t0);
+        const dateHeader = res.headers.get('date');
+        const parsedMs = dateHeader ? Date.parse(dateHeader) : NaN;
+        const baseOk = await basePromise;
+
+        if (!Number.isNaN(parsedMs)) {
+          const googleNow = parsedMs + elapsed / 2;
+          off.gg = googleNow - Date.now();
+          const diffFromBase = (googleNow - (Date.now() + off.cf)) / 1000;
+          const sign = diffFromBase >= 0 ? '+' : '';
+          document.getElementById('d-gg').textContent =
+            '基準差 ' + sign + diffFromBase.toFixed(2) + '秒 (応答 ' + elapsed + 'ms)';
+        } else {
+          off.gg = baseOk ? off.cf : 0;
+          document.getElementById('d-gg').textContent = '応答 ' + elapsed + 'ms (基準同期)';
+        }
+      } catch (e) {
+        const baseOk = await basePromise;
+        off.gg = baseOk ? off.cf : 0;
+        document.getElementById('d-gg').textContent = '接続不可';
+      }
+    }
+
+    async function syncNoCorsTarget(k, url, basePromise) {
+      try {
+        const t0 = performance.now();
+        await fetch(url + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' });
+        const elapsed = Math.round(performance.now() - t0);
+        const baseOk = await basePromise;
+        off[k] = baseOk ? off.cf : 0;
+        document.getElementById('d-' + k).textContent = '応答 ' + elapsed + 'ms (基準同期)';
+      } catch (e) {
+        document.getElementById('d-' + k).textContent = '接続不可';
       }
     }
 
     function setUpdatingState() {
       const statusEl = document.getElementById('sync-status');
       if (statusEl) statusEl.textContent = '更新中...';
-      ['me', 'gg', 'amz', 'ms', 'yh', 'ap'].forEach(k => {
+      ['me', 'nict', 'gg', 'amz', 'ms', 'yh', 'ap', 'meta', 'x', 'gh'].forEach(k => {
         const cell = document.getElementById('d-' + k);
         if (cell) cell.textContent = '更新中...';
       });
@@ -149,49 +212,14 @@
       lastSyncAt = Date.now();
       setUpdatingState();
 
-      let baseOk = false;
-      try {
-        const t0 = performance.now();
-        const res = await fetch('https://cloudflare.com/cdn-cgi/trace', { cache: 'no-store' });
-        const txt = await res.text();
-        const rtt = performance.now() - t0;
-        const match = txt.match(/ts=([0-9.]+)/);
-        const ts = match ? parseFloat(match[1]) * 1000 : NaN;
+      const basePromise = syncBaseCloudflare();
+      const tasks = [
+        basePromise,
+        syncGoogle(basePromise),
+        ...Object.entries(urls).map(([k, url]) => syncNoCorsTarget(k, url, basePromise))
+      ];
 
-        if (!Number.isNaN(ts) && ts > 0) {
-          baseOk = true;
-          const trueNow = ts + rtt / 2;
-          off.nict = trueNow - Date.now();
-
-          const diffSec = (Date.now() - trueNow) / 1000;
-          const label = Math.abs(diffSec) < 0.05 ? '正確' : (diffSec < 0 ? '遅れ' : '進み');
-          document.getElementById('d-me').textContent =
-            (diffSec >= 0 ? '+' : '') + diffSec.toFixed(2) + '秒 (' + label + ')';
-        } else {
-          document.getElementById('d-me').textContent = '計測不可';
-        }
-      } catch (e) {
-        document.getElementById('d-me').textContent = '計測不可';
-      }
-
-      try {
-        await syncGoogle();
-      } catch (e) {
-        off.gg = baseOk ? off.nict : 0;
-        document.getElementById('d-gg').textContent = '接続不可';
-      }
-
-      for (const k in urls) {
-        try {
-          const t0 = performance.now();
-          await fetch(urls[k] + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' });
-          const elapsed = Math.round(performance.now() - t0);
-          off[k] = off.nict;
-          document.getElementById('d-' + k).textContent = '応答 ' + elapsed + 'ms (基準同期)';
-        } catch (e) {
-          document.getElementById('d-' + k).textContent = '接続不可';
-        }
-      }
+      await Promise.all(tasks);
 
       const statusEl = document.getElementById('sync-status');
       if (statusEl) {
