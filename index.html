@@ -58,8 +58,8 @@
       <ul>
         <li><strong>基準時刻:</strong> Cloudflare の <code>ts</code> と往復時間（RTT）から基準時刻を算出し、端末時刻とのズレを計算しています。</li>
         <li><strong>Google:</strong> 応答の <code>Date</code> ヘッダーと応答時間から基準との差を表示します。</li>
-        <li><strong>その他サーバー:</strong> 応答時間（ms）と基準同期を表示します。</li>
-        <li><strong>省エネ・間隔制御:</strong> 64秒ごとの自動同期、非表示タブ時の自動停止、手動同期の10秒クールダウンを設定しています。</li>
+        <li><strong>その他サーバー:</strong> 応答時間（ms）と基準同期を表示します。IEなど <code>fetch</code> 非対応環境では CORS 制約により接続不可となる場合があります。</li>
+        <li><strong>省エネ・間隔制御:</strong> 64秒ごとの自動同期、非表示タブ時の自動停止、手動同期の10秒クールダウン、各通信10秒タイムアウトを設定しています。</li>
       </ul>
     </div>
   </div>
@@ -81,7 +81,7 @@
       <tr><td>v3.2.3</td><td>2026/12/03</td><td>全対象サーバーへの並列受信処理を確定し、11行すべての同期状態を更新するようにしました。</td></tr>
       <tr><td>v3.2.4</td><td>2026/12/03</td><td>「計測メモ・仕様」タブを追加し、3タブ切り替えに対応しました。</td></tr>
       <tr><td>v3.2.5</td><td>2026/12/03</td><td>「他のサイト」タブを追加し、運行情報ポータルへのリンクを掲載しました。</td></tr>
-    　<tr><td>v3.3.0</td><td>2026/12/17</td><td>Internet Explorerでも動けるようにしました※｢TLS 1.2 の使用」と「TLS 1.3 の使用」の2つにチェックを入れておく必要があります</td></tr>
+      <tr><td>v3.3.0</td><td>2026/12/17</td><td>Internet Explorerでも動けるようにしました※「TLS 1.2 の使用」と「TLS 1.3 の使用」の2つにチェックを入れておく必要があります</td></tr>
     </table>
   </div>
   <div id="o" style="display:none;">
@@ -113,9 +113,12 @@
       x: 'https://x.com',
       gh: 'https://github.com'
     };
+    var urlKeys = ['nict', 'amz', 'ms', 'yh', 'ap', 'meta', 'x', 'gh'];
 
     var AUTO_SYNC_MS = 64000;
     var COOLDOWN_MS = 10000;
+    var REQUEST_TIMEOUT_MS = 10000;
+
     var lastManualSync = 0;
     var lastSyncAt = 0;
     var cooldownTimer = null;
@@ -129,8 +132,33 @@
       return new Date().getTime();
     }
 
+    function pad2(n) {
+      return n < 10 ? ('0' + n) : ('' + n);
+    }
+
+    function formatTime(d) {
+      return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+
+    function setText(elOrId, text) {
+      var el = (typeof elOrId === 'string') ? document.getElementById(elOrId) : elOrId;
+      if (!el) return;
+      if ('textContent' in el) {
+        el.textContent = text;
+      } else {
+        el.innerText = text;
+      }
+    }
+
     function isPageHidden() {
       return Boolean(document.hidden || document.msHidden || document.webkitHidden);
+    }
+
+    function getVisibilityEventName() {
+      if (typeof document.hidden !== 'undefined') return 'visibilitychange';
+      if (typeof document.msHidden !== 'undefined') return 'msvisibilitychange';
+      if (typeof document.webkitHidden !== 'undefined') return 'webkitvisibilitychange';
+      return null;
     }
 
     function removeActiveClass(btn) {
@@ -155,12 +183,19 @@
       var btn = document.getElementById('sync-btn');
       if (!btn) return;
       var remainingMs = COOLDOWN_MS - (new Date().getTime() - lastManualSync);
+
+      if (isSyncing) {
+        btn.disabled = true;
+        setText(btn, '同期中...');
+        return;
+      }
+
       if (remainingMs > 0) {
         btn.disabled = true;
-        btn.innerHTML = '手動同期 (' + Math.ceil(remainingMs / 1000) + '秒)';
+        setText(btn, '手動同期 (' + Math.ceil(remainingMs / 1000) + '秒)');
       } else {
         btn.disabled = false;
-        btn.innerHTML = '手動同期';
+        setText(btn, '手動同期');
         if (cooldownTimer) {
           clearInterval(cooldownTimer);
           cooldownTimer = null;
@@ -172,11 +207,11 @@
       var now = new Date().getTime();
       if (now - lastManualSync < COOLDOWN_MS || isSyncing) return;
       lastManualSync = now;
-      updateSyncButton();
       if (!cooldownTimer) {
         cooldownTimer = setInterval(updateSyncButton, 250);
       }
       sync();
+      updateSyncButton();
     }
 
     function tab(id, b) {
@@ -203,67 +238,139 @@
     setInterval(function () {
       var now = new Date().getTime();
       for (var k in off) {
-        if (off.hasOwnProperty(k)) {
+        if (Object.prototype.hasOwnProperty.call(off, k)) {
           var d = new Date(now + off[k]);
-          var el = document.getElementById('t-' + k);
-          if (el) {
-            el.innerHTML = d.toTimeString().slice(0, 8);
-          }
+          setText('t-' + k, formatTime(d));
         }
       }
     }, 200);
 
+    function createRequestError(message, code) {
+      var err = new Error(message);
+      err.code = code || 'REQUEST_ERROR';
+      return err;
+    }
+
     function requestText(url, useCors, callback) {
       var t0 = nowMs();
+      var settled = false;
+      var timeoutId = null;
+      var controller = null;
+      var xhr = null;
+
+      function finish(err, data) {
+        if (settled) return;
+        settled = true;
+        if (timeoutId !== null) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        callback(err, data);
+      }
+
       if (typeof window.fetch === 'function') {
         var opts = { cache: 'no-store' };
         if (!useCors) {
           opts.mode = 'no-cors';
         }
+        if (typeof window.AbortController === 'function') {
+          controller = new window.AbortController();
+          opts.signal = controller.signal;
+        }
+
+        timeoutId = setTimeout(function () {
+          if (controller) {
+            try { controller.abort(); } catch (e) {}
+          }
+          finish(createRequestError('timeout', 'TIMEOUT'), null);
+        }, REQUEST_TIMEOUT_MS);
+
         window.fetch(url, opts).then(function (res) {
           var elapsed = Math.round(nowMs() - t0);
+          if (useCors && !res.ok) {
+            finish(createRequestError('http error ' + res.status, 'HTTP_ERROR'), null);
+            return;
+          }
           var dateHeader = null;
           try {
             dateHeader = res.headers ? res.headers.get('date') : null;
           } catch (e) {}
+
+          if (!useCors) {
+            finish(null, { text: '', elapsed: elapsed, dateHeader: null });
+            return;
+          }
+
           res.text().then(function (txt) {
-            callback(null, { text: txt, elapsed: elapsed, dateHeader: dateHeader });
+            finish(null, { text: txt, elapsed: elapsed, dateHeader: dateHeader });
           }, function () {
-            callback(null, { text: '', elapsed: elapsed, dateHeader: dateHeader });
+            finish(null, { text: '', elapsed: elapsed, dateHeader: dateHeader });
           });
         }, function (err) {
-          callback(err || new Error('fetch error'), null);
+          finish(err || createRequestError('fetch error', 'FETCH_ERROR'), null);
         });
         return;
       }
 
       try {
-        var xhr = new XMLHttpRequest();
+        xhr = new XMLHttpRequest();
         xhr.open('GET', url, true);
+        try {
+          xhr.timeout = REQUEST_TIMEOUT_MS;
+        } catch (e) {}
+
+        timeoutId = setTimeout(function () {
+          try { xhr.abort(); } catch (e) {}
+          finish(createRequestError('timeout', 'TIMEOUT'), null);
+        }, REQUEST_TIMEOUT_MS + 500);
+
+        xhr.onerror = function () {
+          finish(createRequestError('xhr network/cors error', 'NETWORK_ERROR'), null);
+        };
+
+        xhr.ontimeout = function () {
+          finish(createRequestError('xhr timeout', 'TIMEOUT'), null);
+        };
+
+        xhr.onabort = function () {
+          finish(createRequestError('xhr abort', 'ABORT'), null);
+        };
+
         xhr.onreadystatechange = function () {
-          if (xhr.readyState === 4) {
-            var elapsed = Math.round(nowMs() - t0);
-            if (xhr.status >= 200 && xhr.status < 400 || xhr.status === 0) {
-              var dh = null;
-              try {
-                dh = xhr.getResponseHeader('Date');
-              } catch (e) {}
-              callback(null, { text: xhr.responseText || '', elapsed: elapsed, dateHeader: dh });
-            } else {
-              callback(new Error('xhr error'), null);
-            }
+          if (xhr.readyState !== 4) return;
+          var elapsed = Math.round(nowMs() - t0);
+
+          if (xhr.status >= 200 && xhr.status < 400) {
+            var dh = null;
+            try {
+              dh = xhr.getResponseHeader('Date');
+            } catch (e) {}
+            finish(null, { text: xhr.responseText || '', elapsed: elapsed, dateHeader: dh });
+          } else if (xhr.status === 0) {
+            finish(createRequestError('status 0 (network/cors blocked)', 'STATUS_ZERO'), null);
+          } else {
+            finish(createRequestError('http error ' + xhr.status, 'HTTP_ERROR'), null);
           }
         };
+
         xhr.send(null);
       } catch (e) {
-        callback(e, null);
+        finish(createRequestError(e.message || 'xhr exception', 'EXCEPTION'), null);
       }
+    }
+
+    function formatErrorLabel(err) {
+      if (!err) return '接続不可';
+      if (err.code === 'TIMEOUT') return 'タイムアウト';
+      if (err.code === 'STATUS_ZERO') return '接続不可 (CORS制限含む)';
+      return '接続不可';
     }
 
     function syncBaseCloudflare(done) {
       requestText('https://cloudflare.com/cdn-cgi/trace?t=' + new Date().getTime(), true, function (err, data) {
         if (err || !data) {
-          document.getElementById('d-me').innerHTML = '計測不可';
+          setText('d-cf', err && err.code === 'TIMEOUT' ? 'タイムアウト' : '計測不可');
+          setText('d-me', '計測不可');
           done(false);
           return;
         }
@@ -275,25 +382,26 @@
           var now = new Date().getTime();
           var trueNow = ts + rtt / 2;
           off.cf = trueNow - now;
-          document.getElementById('d-cf').innerHTML = '0.00秒 (基準 / 応答 ' + rtt + 'ms)';
+          setText('d-cf', '0.00秒 (基準 / 応答 ' + rtt + 'ms)');
 
           var diffSec = (now - trueNow) / 1000;
           var label = Math.abs(diffSec) < 0.05 ? '正確' : (diffSec < 0 ? '遅れ' : '進み');
-          document.getElementById('d-me').innerHTML =
-            (diffSec >= 0 ? '+' : '') + diffSec.toFixed(2) + '秒 (' + label + ')';
+          setText('d-me', (diffSec >= 0 ? '+' : '') + diffSec.toFixed(2) + '秒 (' + label + ')');
           done(true);
         } else {
-          document.getElementById('d-me').innerHTML = '計測不可';
+          setText('d-cf', '計測不可');
+          setText('d-me', '計測不可');
           done(false);
         }
       });
     }
 
-    function syncGoogle(baseOk) {
+    function syncGoogle(baseOk, done) {
       requestText('https://www.googleapis.com/discovery/v1/apis?fields=kind&t=' + new Date().getTime(), true, function (err, data) {
         if (err || !data) {
           off.gg = baseOk ? off.cf : 0;
-          document.getElementById('d-gg').innerHTML = '接続不可';
+          setText('d-gg', formatErrorLabel(err));
+          done(false);
           return;
         }
         var elapsed = data.elapsed;
@@ -303,61 +411,78 @@
         if (!isNaN(parsedMs)) {
           var googleNow = parsedMs + elapsed / 2;
           off.gg = googleNow - now;
-          var diffFromBase = (googleNow - (now + off.cf)) / 1000;
-          var sign = diffFromBase >= 0 ? '+' : '';
-          document.getElementById('d-gg').innerHTML =
-            '基準差 ' + sign + diffFromBase.toFixed(2) + '秒 (応答 ' + elapsed + 'ms)';
+          if (baseOk) {
+            var diffFromBase = (googleNow - (now + off.cf)) / 1000;
+            var sign = diffFromBase >= 0 ? '+' : '';
+            setText('d-gg', '基準差 ' + sign + diffFromBase.toFixed(2) + '秒 (応答 ' + elapsed + 'ms)');
+          } else {
+            setText('d-gg', '応答 ' + elapsed + 'ms (Date取得済)');
+          }
         } else {
           off.gg = baseOk ? off.cf : 0;
-          document.getElementById('d-gg').innerHTML = '応答 ' + elapsed + 'ms (基準同期)';
+          setText('d-gg', '応答 ' + elapsed + 'ms' + (baseOk ? ' (基準同期)' : ''));
         }
+        done(true);
       });
     }
 
-    function syncNoCorsTarget(k, url, baseOk) {
+    function syncNoCorsTarget(k, url, baseOk, done) {
       var sep = url.indexOf('?') === -1 ? '?' : '&';
       requestText(url + sep + 't=' + new Date().getTime(), false, function (err, data) {
         if (err || !data) {
-          document.getElementById('d-' + k).innerHTML = '接続不可';
+          setText('d-' + k, formatErrorLabel(err));
+          done(false);
           return;
         }
         off[k] = baseOk ? off.cf : 0;
-        document.getElementById('d-' + k).innerHTML = '応答 ' + data.elapsed + 'ms (基準同期)';
+        setText('d-' + k, '応答 ' + data.elapsed + 'ms' + (baseOk ? ' (基準同期)' : ''));
+        done(true);
       });
     }
 
     function setUpdatingState() {
-      var statusEl = document.getElementById('sync-status');
-      if (statusEl) {
-        statusEl.innerHTML = '更新中...';
-      }
-      var keys = ['me', 'nict', 'gg', 'amz', 'ms', 'yh', 'ap', 'meta', 'x', 'gh'];
+      setText('sync-status', '更新中...');
+      var keys = ['me', 'cf', 'nict', 'gg', 'amz', 'ms', 'yh', 'ap', 'meta', 'x', 'gh'];
       for (var i = 0; i < keys.length; i++) {
-        var cell = document.getElementById('d-' + keys[i]);
-        if (cell) {
-          cell.innerHTML = '更新中...';
-        }
+        setText('d-' + keys[i], '更新中...');
       }
     }
 
     function sync() {
       if (isSyncing) return;
       isSyncing = true;
-      lastSyncAt = new Date().getTime();
       setUpdatingState();
+      updateSyncButton();
 
       syncBaseCloudflare(function (baseOk) {
-        syncGoogle(baseOk);
-        for (var k in urls) {
-          if (urls.hasOwnProperty(k)) {
-            syncNoCorsTarget(k, urls[k], baseOk);
+        var remaining = 1 + urlKeys.length;
+        var failCount = baseOk ? 0 : 1;
+
+        function onTargetDone(ok) {
+          if (!ok) failCount++;
+          remaining--;
+          if (remaining === 0) {
+            var completedAt = new Date();
+            if (baseOk) {
+              lastSyncAt = completedAt.getTime();
+            }
+            var statusMsg = '最終更新: ' + formatTime(completedAt);
+            if (!baseOk) {
+              statusMsg += ' (基準取得失敗・取得不可 ' + failCount + '件)';
+            } else if (failCount > 0) {
+              statusMsg += ' (取得不可 ' + failCount + '件)';
+            }
+            setText('sync-status', statusMsg);
+            isSyncing = false;
+            updateSyncButton();
           }
         }
-        var statusEl = document.getElementById('sync-status');
-        if (statusEl) {
-          statusEl.innerHTML = '最終更新: ' + new Date().toTimeString().slice(0, 8);
+
+        syncGoogle(baseOk, onTargetDone);
+        for (var i = 0; i < urlKeys.length; i++) {
+          var key = urlKeys[i];
+          syncNoCorsTarget(key, urls[key], baseOk, onTargetDone);
         }
-        isSyncing = false;
       });
     }
 
@@ -380,26 +505,23 @@
     function handleVisibilityChange() {
       if (isPageHidden()) {
         stopAutoSync();
-        var statusEl = document.getElementById('sync-status');
-        if (statusEl && !isSyncing) {
-          statusEl.innerHTML = '非表示のため自動同期停止中';
+        if (!isSyncing) {
+          setText('sync-status', '非表示のため自動同期停止中');
         }
       } else {
         startAutoSync();
         var now = new Date().getTime();
-        if (now - lastSyncAt >= AUTO_SYNC_MS) {
+        if (lastSyncAt === 0 || (now - lastSyncAt >= AUTO_SYNC_MS)) {
           sync();
-        } else if (lastSyncAt > 0 && !isSyncing) {
-          var el = document.getElementById('sync-status');
-          if (el) {
-            el.innerHTML = '最終更新: ' + new Date(lastSyncAt).toTimeString().slice(0, 8);
-          }
+        } else if (!isSyncing) {
+          setText('sync-status', '最終更新: ' + formatTime(new Date(lastSyncAt)));
         }
       }
     }
 
-    if (document.addEventListener) {
-      document.addEventListener('visibilitychange', handleVisibilityChange, false);
+    var visEvent = getVisibilityEventName();
+    if (visEvent && document.addEventListener) {
+      document.addEventListener(visEvent, handleVisibilityChange, false);
     }
 
     if (!isPageHidden()) {
